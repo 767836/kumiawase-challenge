@@ -1,0 +1,328 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>くみあわせチャレンジ</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: "Arial", "Meiryo", sans-serif;
+  background: #fff5e9;
+  color: #51433e;
+  text-align: center;
+}
+header {
+  background: #ffb5c8;
+  padding: 22px 10px;
+  border-radius: 0 0 25px 25px;
+}
+h1 { margin: 0; font-size: 30px; color: #793d55; }
+header p { margin: 8px 0 0; font-size: 17px; }
+main { max-width: 750px; margin: auto; padding: 18px; }
+h2 { color: #74536b; font-size: 24px; }
+button {
+  font-family: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  border: 4px solid white;
+  border-radius: 22px;
+  background: white;
+  color: #51433e;
+  box-shadow: 0 4px 0 #e6d7d2;
+  font-weight: bold;
+}
+button:active { transform: translateY(3px); box-shadow: none; }
+.menu {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.menu button {
+  min-height: 125px;
+  font-size: 23px;
+}
+.menu button span {
+  display: block;
+  font-size: 43px;
+  margin-bottom: 8px;
+}
+.pink { background: #ffe0eb; }
+.green { background: #ddf3dc; }
+.blue { background: #dfebff; }
+.yellow { background: #fff0c9; }
+.panel {
+  background: white;
+  padding: 20px 12px;
+  border-radius: 25px;
+  margin: 15px 0;
+}
+.slots, .choices {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 18px 0;
+}
+.slot {
+  width: 105px;
+  height: 105px;
+  border: 4px dashed #e7a8bb;
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  font-size: 48px;
+  background: #fff8fb;
+}
+.slot.done { border-style: solid; background: #e3f6df; }
+.choice {
+  min-width: 100px;
+  min-height: 100px;
+  font-size: 48px;
+  padding: 8px;
+}
+.choice:disabled { opacity: .3; }
+.number { font-size: 65px; color: #e47b9d; }
+.objects { font-size: 32px; line-height: 1.5; }
+.message {
+  min-height: 50px;
+  font-size: 25px;
+  font-weight: bold;
+  color: #e47798;
+  padding: 8px;
+}
+.action {
+  background: #ffb5c8;
+  font-size: 22px;
+  padding: 15px 30px;
+  margin: 8px;
+}
+.back { background: #dceaff; font-size: 18px; padding: 12px 25px; }
+.hidden { display: none; }
+@media(max-width: 430px) {
+  h1 { font-size: 25px; }
+  main { padding: 10px; }
+  .slot { width: 82px; height: 82px; font-size: 38px; }
+  .choice { min-width: 85px; min-height: 85px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>🌈 くみあわせチャレンジ！</h1>
+  <p>みつけて！えらんで！くみあわせよう！</p>
+</header>
+
+<main>
+  <section id="home">
+    <h2>なにに ちょうせんする？</h2>
+    <div class="menu">
+      <button class="pink" onclick="startPuzzle(2)">
+        <span>🧩</span>2ピース
+      </button>
+      <button class="green" onclick="startPuzzle(3)">
+        <span>🚂</span>3ピース
+      </button>
+      <button class="blue" onclick="startCount()">
+        <span>🔢</span>すうじと かず
+      </button>
+      <button class="yellow" onclick="startShapes()">
+        <span>🔺</span>かたち
+      </button>
+    </div>
+  </section>
+
+  <section id="game" class="hidden">
+    <div class="panel">
+      <h2 id="question">ならべてみよう！</h2>
+      <div id="guide" style="font-size:35px"></div>
+      <div id="slots" class="slots"></div>
+      <div id="choices" class="choices"></div>
+      <div id="message" class="message">えらんでみよう！</div>
+      <button id="next" class="action hidden" onclick="nextQuestion()">つぎへ ➜</button>
+    </div>
+    <button class="back" onclick="goHome()">🏠 はじめにもどる</button>
+  </section>
+</main>
+
+<script>
+let mode = "";
+let questions = [];
+let index = 0;
+let position = 0;
+let selected = [];
+
+function sound(correct) {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const notes = correct ? [523, 659, 784] : [280];
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = freq;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      gain.gain.setValueAtTime(0.12, ctx.currentTime + i * 0.13);
+      gain.gain.exponentialRampToValueAtTime(
+        0.001, ctx.currentTime + i * 0.13 + 0.2
+      );
+      osc.start(ctx.currentTime + i * 0.13);
+      osc.stop(ctx.currentTime + i * 0.13 + 0.2);
+    });
+  } catch(e) {}
+}
+
+function showGame() {
+  document.getElementById("home").classList.add("hidden");
+  document.getElementById("game").classList.remove("hidden");
+}
+function goHome() {
+  document.getElementById("game").classList.add("hidden");
+  document.getElementById("home").classList.remove("hidden");
+}
+function startPuzzle(n) {
+  mode = "puzzle";
+  questions = n === 2
+    ? [{name:"でんしゃ",parts:["🚂","🚃"]},
+       {name:"ちょうちょ",parts:["🦋","🌸"]},
+       {name:"おさかな",parts:["🐟","🫧"]}]
+    : [{name:"でんしゃ",parts:["🚂","🚃","🚃"]},
+       {name:"おはな",parts:["🌷","🌿","🌼"]},
+       {name:"くだもの",parts:["🍎","🍃","🍊"]}];
+  index = 0;
+  showGame();
+  renderPuzzle();
+}
+function renderPuzzle() {
+  const q = questions[index];
+  position = 0;
+  selected = [];
+  document.getElementById("question").textContent =
+    q.name + "を つくろう！";
+  document.getElementById("guide").textContent =
+    "おてほん：" + q.parts.join(" ");
+  document.getElementById("slots").innerHTML =
+    q.parts.map(() => '<div class="slot">？</div>').join("");
+  const choices = [...q.parts].sort(() => Math.random() - 0.5);
+  document.getElementById("choices").innerHTML =
+    choices.map((p,i) =>
+      `<button class="choice pink" data-part="${p}" onclick="choosePart(this)">${p}</button>`
+    ).join("");
+  document.getElementById("message").textContent = "じゅんばんに えらぼう！";
+  document.getElementById("next").classList.add("hidden");
+}
+function choosePart(btn) {
+  if (btn.disabled) return;
+  const q = questions[index];
+  const expected = q.parts[position];
+  if (btn.dataset.part === expected) {
+    btn.disabled = true;
+    document.querySelectorAll(".slot")[position].textContent = expected;
+    document.querySelectorAll(".slot")[position].classList.add("done");
+    position++;
+    sound(true);
+    if (position === q.parts.length) {
+      complete();
+    } else {
+      document.getElementById("message").textContent = "いいね！つぎも えらぼう！";
+    }
+  } else {
+    sound(false);
+    document.getElementById("message").textContent = "おしい！もういちど！";
+  }
+}
+function startCount() {
+  mode = "count";
+  questions = [
+    {n:1,emoji:"🚃"}, {n:2,emoji:"🍎"},
+    {n:3,emoji:"⭐"}, {n:2,emoji:"🐟"},
+    {n:3,emoji:"🔵"}
+  ];
+  index = 0;
+  showGame();
+  renderCount();
+}
+function renderCount() {
+  const q = questions[index];
+  document.getElementById("question").textContent =
+    "おなじ かずを えらぼう！";
+  document.getElementById("guide").innerHTML =
+    `<div class="number">${q.n}</div><div>この すうじと おなじ かずは？</div>`;
+  document.getElementById("slots").innerHTML = "";
+  const amounts = [1,2,3].sort(() => Math.random() - 0.5);
+  document.getElementById("choices").innerHTML = amounts.map(n =>
+    `<button class="choice yellow" onclick="chooseCount(${n})"><div class="objects">${q.emoji.repeat(n)}</div><small>${n}こ</small></button>`
+  ).join("");
+  document.getElementById("message").textContent = "タップして えらぼう！";
+  document.getElementById("next").classList.add("hidden");
+}
+function chooseCount(n) {
+  if (document.getElementById("next").classList.contains("hidden") === false) return;
+  if (n === questions[index].n) {
+    sound(true);
+    complete();
+  } else {
+    sound(false);
+    document.getElementById("message").textContent = "もういちど えらんでみよう！";
+  }
+}
+function startShapes() {
+  mode = "shapes";
+  questions = [
+    {target:"🔴",choices:["🔺","🔴","🟦"]},
+    {target:"⭐",choices:["❤️","⭐","🌙"]},
+    {target:"🔺",choices:["🔺","🟢","🟨"]},
+    {target:"🟦",choices:["🟠","🟦","⭐"]}
+  ];
+  index = 0;
+  showGame();
+  renderShapes();
+}
+function renderShapes() {
+  const q = questions[index];
+  document.getElementById("question").textContent = "おなじ かたちは どれ？";
+  document.getElementById("guide").innerHTML =
+    `<div style="font-size:85px">${q.target}</div>`;
+  document.getElementById("slots").innerHTML = "";
+  document.getElementById("choices").innerHTML =
+    q.choices.map((p,i) =>
+      `<button class="choice blue" onclick="chooseShape('${p}')">${p}</button>`
+    ).join("");
+  document.getElementById("message").textContent = "おなじ かたちを タップ！";
+  document.getElementById("next").classList.add("hidden");
+}
+function chooseShape(p) {
+  if (!document.getElementById("next").classList.contains("hidden")) return;
+  if (p === questions[index].target) {
+    sound(true);
+    complete();
+  } else {
+    sound(false);
+    document.getElementById("message").textContent = "もういちど さがそう！";
+  }
+}
+function complete() {
+  document.getElementById("message").textContent = "🎉 せいかい！ できたね！";
+  document.getElementById("next").classList.remove("hidden");
+}
+function nextQuestion() {
+  index++;
+  if (index >= questions.length) {
+    document.getElementById("question").textContent = "ぜんぶ できたね！";
+    document.getElementById("guide").textContent = "🎉 🌈 🎉";
+    document.getElementById("slots").innerHTML = "";
+    document.getElementById("choices").innerHTML = "";
+    document.getElementById("message").textContent = "すばらしい！";
+    document.getElementById("next").classList.add("hidden");
+    return;
+  }
+  if (mode === "puzzle") renderPuzzle();
+  if (mode === "count") renderCount();
+  if (mode === "shapes") renderShapes();
+}
+</script>
+</body>
+</html>
